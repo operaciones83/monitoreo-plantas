@@ -1,0 +1,61 @@
+name: Monitoreo de plantas
+
+on:
+  # Se activa después de la prueba (quitar el # de las 4 líneas de abajo)
+  # schedule:
+  #   - cron: "37 16 * * *"   # 10:37 hora de Gómez Palacio
+  #   - cron: "37 19 * * *"   # 13:37
+  #   - cron: "7 22 * * *"    # 16:07
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "prueba = sin correo / revision = correo si hay problemas / correo-prueba"
+        required: true
+        default: prueba
+        type: choice
+        options:
+          - prueba
+          - revision
+          - correo-prueba
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monitoreo
+  cancel-in-progress: false
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar navegador
+        run: |
+          pip install playwright==1.48.0
+          python -m playwright install --with-deps chromium
+
+      - name: Revisar plantas
+        env:
+          FS_USUARIO: ${{ secrets.FS_USUARIO }}
+          FS_CONTRASENA: ${{ secrets.FS_CONTRASENA }}
+          SOLIS_USUARIO: ${{ secrets.SOLIS_USUARIO }}
+          SOLIS_CONTRASENA: ${{ secrets.SOLIS_CONTRASENA }}
+          GMAIL_REMITENTE: ${{ secrets.GMAIL_REMITENTE }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          DESTINATARIOS: ${{ secrets.DESTINATARIOS }}
+        run: python monitor.py ${{ github.event_name == 'schedule' && 'revision' || inputs.modo }}
+
+      - name: Guardar resultados
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: monitoreo-${{ github.run_number }}
+          path: salida/
+          retention-days: 14
