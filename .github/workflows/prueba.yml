@@ -1,0 +1,39 @@
+name: Prueba monitoreo (no cambia nada)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prueba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar navegador
+        run: |
+          pip install playwright==1.48.0
+          python -m playwright install --with-deps chromium
+
+      - name: Ejecutar prueba
+        env:
+          FS_USUARIO: ${{ secrets.FS_USUARIO }}
+          FS_CONTRASENA: ${{ secrets.FS_CONTRASENA }}
+          SOLIS_USUARIO: ${{ secrets.SOLIS_USUARIO }}
+          SOLIS_CONTRASENA: ${{ secrets.SOLIS_CONTRASENA }}
+        run: python monitor.py prueba
+
+      - name: Guardar resultados
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultado-monitoreo
+          path: salida/
+          retention-days: 7
