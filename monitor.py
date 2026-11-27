@@ -164,21 +164,20 @@ def leer_fusionsolar(ctx):
             "capacidad": CAPACIDAD_KWP.get(nombre) or num(s.get("installedCapacity")) or num(s.get("onlyInverterPower")),
             "alarmas": [], "strings": None, "datos_atrasados": False,
         }
-        # Alarmas de las últimas 24 h que siguen activas
+                # Alarmas ACTIVAS (misma consulta que hace la página de FusionSolar)
         try:
             txt = fs_fetch(page, "POST", "/rest/pvms/fm/v1/query", {
-                "dataType": "HISTORY", "domainType": "OC_SOLAR", "nativeMeDn": f"NE={ne}",
-                "occurUTC": {"begin": fin - 24 * 3600 * 1000, "end": fin}, "pageNo": 1, "pageSize": 50})
-            for hit in (json.loads(txt).get("data") or {}).get("hits", []):
-                if not hit.get("cleared"):
-                    sev = {1: "Crítica", 2: "Grave", 3: "Menor", 4: "Aviso"}.get(hit.get("severity"), "?")
-                    planta["alarmas"].append(f"{hit.get('alarmName', '')} ({sev}) – {hit.get('devNameStr', '')}")
+                "dataType": "CURRENT", "domainType": "OC_SOLAR", "nativeMeDn": f"NE={ne}",
+                "pageNo": 1, "pageSize": 50})
+            datos = json.loads(txt)
+            if datos.get("data") is None:
+                log(f"FusionSolar: respuesta de alarmas sin datos para {nombre}: {txt[:200]}")
+            for hit in (datos.get("data") or {}).get("hits", []):
+                sev = {1: "Crítica", 2: "Grave", 3: "Menor", 4: "Aviso"}.get(hit.get("severity"), "?")
+                planta["alarmas"].append(f"{hit.get('alarmName', '')} ({sev}) – {hit.get('devNameStr', '')}, "
+                                         f"desde {hit.get('occurTimeStr', '?')}")
         except Exception as e:
             log(f"FusionSolar: no se pudieron leer alarmas de {nombre} ({e})")
-        plantas.append(planta)
-    log(f"FusionSolar: {len(plantas)} plantas leídas.")
-    page.close()
-    return plantas, None
 
 
 # ============================================================ SOLISCLOUD
@@ -269,9 +268,13 @@ def revisar_strings(planta):
     """Busca MPPT con voltaje bajo y strings sin corriente (solo Solis, entradas conocidas)."""
     hallazgos = []
     for inv in planta.get("strings") or []:
-        usadas = ENTRADAS_USADAS.get(inv["sn"])
+                usadas = ENTRADAS_USADAS.get(inv["sn"])
+        configurado = bool(usadas)
         if not usadas:
-            continue
+            # Sin configuración: se toman las entradas con voltaje y solo se revisa el voltaje bajo
+            usadas = [n for n, v, i in inv["entradas"] if v > 50]
+            if len(usadas) < 2:
+                continue
         datos = {n: (v, i) for n, v, i in inv["entradas"] if n in usadas}
         if not datos:
             continue
@@ -285,7 +288,7 @@ def revisar_strings(planta):
                     f"Inversor {inv['sn']}, PV{n}: {v:.0f} V con {i:.1f} A (los demás llegan a {v_max:.0f} V). "
                     "Probable protección de aislamiento / falla a tierra activa (como el caso Kyungshin). "
                     "Acción: Mantenimiento → Borrar PV ISO-PRO y Clear PVGndRun, luego reiniciar.")
-            elif i < 0.3 * i_max and v > 150:
+                       elif configurado and i < 0.3 * i_max and v > 150:
                 hallazgos.append(
                     f"Inversor {inv['sn']}, PV{n}: {i:.1f} A contra {i_max:.1f} A de los demás strings. "
                     "Probable fusible abierto, conector dañado o string desconectado / sombreado.")
