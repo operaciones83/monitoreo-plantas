@@ -268,7 +268,7 @@ def revisar_strings(planta):
     """Busca MPPT con voltaje bajo y strings sin corriente (solo Solis, entradas conocidas)."""
     hallazgos = []
     for inv in planta.get("strings") or []:
-                usadas = ENTRADAS_USADAS.get(inv["sn"])
+        usadas = ENTRADAS_USADAS.get(inv["sn"])
         configurado = bool(usadas)
         if not usadas:
             # Sin configuración: se toman las entradas con voltaje y solo se revisa el voltaje bajo
@@ -288,7 +288,7 @@ def revisar_strings(planta):
                     f"Inversor {inv['sn']}, PV{n}: {v:.0f} V con {i:.1f} A (los demás llegan a {v_max:.0f} V). "
                     "Probable protección de aislamiento / falla a tierra activa (como el caso Kyungshin). "
                     "Acción: Mantenimiento → Borrar PV ISO-PRO y Clear PVGndRun, luego reiniciar.")
-                       elif configurado and i < 0.3 * i_max and v > 150:
+            elif configurado and i < 0.3 * i_max and v > 150:
                 hallazgos.append(
                     f"Inversor {inv['sn']}, PV{n}: {i:.1f} A contra {i_max:.1f} A de los demás strings. "
                     "Probable fusible abierto, conector dañado o string desconectado / sombreado.")
